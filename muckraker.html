@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Jungle's Shadow - An 1880s Muckraker Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Playfair Display', serif;
+            background-color: #261b17;
+            color: #d1b4a0;
+        }
+        .text-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        .container-bg {
+            background-color: #4f3b33;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.4);
+        }
+        .chat-container {
+            height: calc(100vh - 20rem);
+            max-height: 40rem;
+            overflow-y: auto;
+        }
+        .journal-container {
+            height: calc(100vh - 20rem);
+            max-height: 40rem;
+            overflow-y: auto;
+        }
+        .message-box {
+            background-color: #3b2e2a;
+            border-left: 2px solid #a67c51;
+        }
+        .input-bg {
+            background-color: #3b2e2a;
+            border: 1px solid #6b5c53;
+        }
+        .journal-entry {
+            border-left: 2px solid #a67c51;
+        }
+        .btn-primary {
+            background-color: #a67c51;
+            color: #261b17;
+        }
+        .btn-primary:hover {
+            background-color: #c9a57b;
+        }
+        .journal-title {
+            text-shadow: 1px 1px 2px #261b17;
+        }
+        /* Style for the scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #3b2e2a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #6b5c53;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex flex-col items-center min-h-screen">
+
+    <!-- Main Container -->
+    <div class="container-bg rounded-xl p-6 md:p-10 w-full max-w-7xl flex flex-col md:flex-row gap-8">
+
+        <!-- Left Panel: Interview Section -->
+        <div class="flex-1 flex flex-col">
+            <h1 class="text-4xl md:text-5xl font-bold mb-6 text-center text-[#d1b4a0]">The Jungle's Shadow</h1>
+            <p class="text-center mb-4 text-sm md:text-base italic">"The job of a muckraker is to expose the truth, no matter how foul."</p>
+
+            <!-- Chat & Message Input -->
+            <div id="gameContainer" class="flex-1 flex flex-col">
+                <div id="chatLog" class="chat-container rounded-lg p-4 bg-[#3b2e2a] mb-4 text-mono">
+                    <!-- Chat messages will be appended here -->
+                    <div class="mb-4">
+                        <p class="text-sm text-[#a67c51] mb-1">NPC: Bartholomew</p>
+                        <div class="flex items-start">
+                            <span class="message-box p-3 rounded-tr-lg rounded-bl-lg rounded-br-lg text-sm md:text-base leading-relaxed">
+                                You want to know about the factory? It's a dirty business, kid. What's it to you?
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- User Input Form -->
+                <form id="chatForm" class="flex flex-col md:flex-row gap-4">
+                    <input type="text" id="chatInput" placeholder="What would you like to ask?" class="flex-1 p-3 rounded-md input-bg focus:outline-none focus:ring-2 focus:ring-[#c9a57b] text-sm md:text-base">
+                    <button type="submit" class="p-3 rounded-md btn-primary font-bold shadow-md hover:shadow-lg transition-shadow text-sm md:text-base">Send</button>
+                </form>
+            </div>
+
+            <!-- Loading Message -->
+            <div id="loading" class="hidden p-4 text-center text-[#a67c51] font-bold">
+                <p>Bartholomew is thinking...</p>
+            </div>
+
+        </div>
+
+        <!-- Right Panel: Journal Section -->
+        <div class="w-full md:w-1/3 flex flex-col">
+            <h2 class="text-3xl md:text-4xl font-bold mb-4 journal-title text-center text-[#d1b4a0]">Your Journal</h2>
+            <div id="journal" class="journal-container p-4 bg-[#3b2e2a] rounded-lg text-mono text-sm">
+                <!-- Journal entries will be appended here -->
+            </div>
+            <button id="clearJournalBtn" class="mt-4 p-3 rounded-md btn-primary font-bold shadow-md hover:shadow-lg transition-shadow text-sm md:text-base">Clear Journal</button>
+        </div>
+    </div>
+
+    <!-- Message Modal (instead of alert) -->
+    <div id="messageModal" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center p-4">
+        <div class="bg-[#4f3b33] p-8 rounded-lg shadow-xl max-w-sm w-full text-center">
+            <p id="modalMessage" class="mb-4 text-lg text-[#d1b4a0]"></p>
+            <button id="closeModalBtn" class="btn-primary py-2 px-6 rounded-md font-bold">OK</button>
+        </div>
+    </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // References to DOM elements
+        const chatLog = document.getElementById('chatLog');
+        const chatForm = document.getElementById('chatForm');
+        const chatInput = document.getElementById('chatInput');
+        const journal = document.getElementById('journal');
+        const clearJournalBtn = document.getElementById('clearJournalBtn');
+        const loading = document.getElementById('loading');
+        const messageModal = document.getElementById('messageModal');
+        const modalMessage = document.getElementById('modalMessage');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+
+        // Global state
+        let conversationHistory = [];
+        let journalEntries = [];
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent";
+        // The API key is now handled by the canvas environment.
+        const apiKey = ""; 
+
+        // Show custom modal message instead of alert
+        function showMessage(message) {
+            modalMessage.textContent = message;
+            messageModal.style.display = 'flex';
+        }
+
+        closeModalBtn.addEventListener('click', () => {
+            messageModal.style.display = 'none';
+        });
+
+        // Load data from localStorage on page load
+        function loadState() {
+            try {
+                const savedHistory = localStorage.getItem('conversationHistory');
+                if (savedHistory) {
+                    conversationHistory = JSON.parse(savedHistory);
+                }
+
+                const savedJournal = localStorage.getItem('journalEntries');
+                if (savedJournal) {
+                    journalEntries = JSON.parse(savedJournal);
+                }
+            } catch (e) {
+                console.error('Failed to load state from localStorage:', e);
+            }
+        }
+
+        // Save data to localStorage
+        function saveState() {
+            try {
+                localStorage.setItem('conversationHistory', JSON.stringify(conversationHistory));
+                localStorage.setItem('journalEntries', JSON.stringify(journalEntries));
+            } catch (e) {
+                console.error('Failed to save state to localStorage:', e);
+            }
+        }
+
+        // Render conversation from history
+        function renderConversation() {
+            chatLog.innerHTML = '';
+            conversationHistory.forEach(message => {
+                appendMessageToLog(message.role, message.text, message.id);
+            });
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+
+        // Append a new message to the chat log
+        function appendMessageToLog(role, text, id) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('mb-4');
+            const senderName = role === 'user' ? 'You' : 'NPC: Bartholomew';
+            const messageClasses = role === 'user' ? 'bg-[#5c4a41] text-right' : 'message-box';
+            const content = `
+                <p class="text-sm text-[#a67c51] mb-1">${senderName}</p>
+                <div class="flex items-start ${role === 'user' ? 'justify-end' : 'justify-start'}">
+                    <span class="${messageClasses} p-3 rounded-tr-lg rounded-bl-lg rounded-br-lg text-sm md:text-base leading-relaxed whitespace-pre-wrap">${text}</span>
+                    ${role === 'model' ? `<input type="checkbox" data-id="${id}" class="ml-2 w-4 h-4 cursor-pointer align-top" ${journalEntries.includes(text) ? 'checked' : ''}>` : ''}
+                </div>
+            `;
+            messageDiv.innerHTML = content;
+            chatLog.appendChild(messageDiv);
+
+            // Add listener to the new checkbox if it exists
+            const checkbox = messageDiv.querySelector('input[type="checkbox"]');
+            if (checkbox) {
+                checkbox.addEventListener('change', (e) => {
+                    const quote = e.target.parentElement.querySelector('span').textContent;
+                    if (e.target.checked) {
+                        journalEntries.push(quote);
+                    } else {
+                        const index = journalEntries.indexOf(quote);
+                        if (index > -1) {
+                            journalEntries.splice(index, 1);
+                        }
+                    }
+                    saveState();
+                    renderJournal();
+                });
+            }
+        }
+
+        // Render the journal
+        function renderJournal() {
+            journal.innerHTML = '';
+            if (journalEntries.length === 0) {
+                journal.textContent = 'Your journal is currently empty. Click the checkboxes next to Bartholomew\'s responses to save them here.';
+                journal.classList.add('italic', 'text-center', 'opacity-75');
+            } else {
+                journal.classList.remove('italic', 'text-center', 'opacity-75');
+                journalEntries.forEach(entry => {
+                    const entryDiv = document.createElement('div');
+                    entryDiv.classList.add('journal-entry', 'p-3', 'mb-3', 'rounded-md', 'bg-[#3b2e2a]');
+                    entryDiv.textContent = entry;
+                    journal.appendChild(entryDiv);
+                });
+            }
+            journal.scrollTop = journal.scrollHeight;
+        }
+
+        // API interaction function
+        async function getGeminiResponse(userQuery) {
+            const systemPrompt = "You are a working man from the 1880s named Bartholomew who has been working in a meatpacking facility for years. You are gruff, tired, and initially wary of the interviewer, but will open up if asked about the harsh conditions, long hours, and unsanitary practices you have witnessed. Speak in a manner consistent with your time and character. Your name is Bartholomew.";
+            const historyForApi = conversationHistory.map(item => ({
+                role: item.role,
+                parts: [{ text: item.text }]
+            }));
+
+            const payload = {
+                contents: [
+                    ...historyForApi,
+                    { role: 'user', parts: [{ text: userQuery }] }
+                ],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            loading.classList.remove('hidden');
+
+            try {
+                const response = await fetch(`${API_URL}?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    console.error('API Error:', error);
+                    showMessage(`API Error: ${error.error.message || 'Something went wrong.'}`);
+                    return;
+                }
+
+                const result = await response.json();
+                const text = result.candidates[0].content.parts[0].text;
+                
+                const newId = Date.now();
+                conversationHistory.push({ role: 'model', text: text, id: newId });
+                appendMessageToLog('model', text, newId);
+
+                saveState();
+
+            } catch (error) {
+                console.error('Fetch error:', error);
+                showMessage('Failed to connect to the API. Please check your internet connection.');
+            } finally {
+                loading.classList.add('hidden');
+                chatLog.scrollTop = chatLog.scrollHeight;
+            }
+        }
+
+        // Event Listeners
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const userQuery = chatInput.value.trim();
+            if (userQuery) {
+                conversationHistory.push({ role: 'user', text: userQuery });
+                appendMessageToLog('user', userQuery);
+                chatInput.value = '';
+                getGeminiResponse(userQuery);
+                saveState();
+                chatLog.scrollTop = chatLog.scrollHeight;
+            }
+        });
+
+        clearJournalBtn.addEventListener('click', () => {
+            if (journalEntries.length > 0) {
+                journalEntries = [];
+                saveState();
+                renderJournal();
+                showMessage("Your journal has been cleared.");
+                // Uncheck all checkboxes
+                document.querySelectorAll('#chatLog input[type="checkbox"]').forEach(checkbox => checkbox.checked = false);
+            } else {
+                showMessage("Your journal is already empty.");
+            }
+        });
+
+        // Initial load and render logic
+        loadState();
+        renderConversation();
+        renderJournal();
+    });
+</script>
+
+</body>
+</html>
